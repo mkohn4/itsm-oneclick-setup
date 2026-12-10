@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>One-click setup: design mockup (v2)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* Brand tokens live here so the real brand palette can be dropped in without touching the layout.
+   Values mirror SLDS 2 global hooks (--slds-g-*) with their fallbacks. */
+:root{
+  /* IT Service Cloud look, in the Agentforce colour family: electric blue -> indigo -> violet, magenta glow, lavender highlight. Colours read off a screenshot of the Agentforce web page. */
+  --af-blue:#2f4bff; --af-indigo:#2d1fa8; --af-deep:#1b1470; --af-violet:#6a2bd6; --af-magenta:#c04df0; --af-lavender:#c9b8ff; --af-cyan:#4fd1ff;
+  --brand-accent:#1b5ccf; --brand-accent-dark:#1b1470; --brand-navy:#1b1470;
+  --surface:var(--slds-g-color-surface-1,#ffffff); --surface-alt:#f3f3f3; --on-surface:var(--slds-g-color-on-surface-2,#181818); --muted:#444444;
+  --ok:#2e844a; --warn:#fe9339; --err:#ba0517; --border:#c9c9c9; --radius:.5rem; --sp:1rem;
+}
+*{box-sizing:border-box} body{margin:0;background:var(--surface-alt);color:var(--on-surface);font:14px/1.45 "Salesforce Sans",-apple-system,"Segoe UI",Arial,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:1.5rem}
+.wrap{position:relative}.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem;margin-bottom:1rem}
+h1{margin:0 0 .25rem;font-size:1.5rem;color:var(--brand-navy)} .sub{color:var(--muted);margin:0 0 1rem}
+.hero{position:relative;overflow:hidden;color:#fff;border:0;border-radius:var(--radius) var(--radius) 50% 50% / var(--radius) var(--radius) 2.5rem 2.5rem;padding:2rem 1.75rem 3rem;
+  background:radial-gradient(ellipse at 0% 100%,rgba(192,77,240,.85),transparent 55%),radial-gradient(ellipse at 100% 105%,rgba(106,43,214,.9),transparent 50%),linear-gradient(160deg,var(--af-blue) 0%,var(--af-indigo) 55%,var(--af-deep) 100%)}
+.hero h1{color:#fff;font-size:2rem;line-height:1.15;margin-bottom:.4rem} .hero h1 em{font-style:normal;color:var(--af-lavender)} .hero .sub{color:#e7e0ff;max-width:36rem}
+button{font:inherit;font-weight:600;border-radius:.25rem;padding:.65rem 1.5rem;border:2px solid #1b5ccf;background:#fff;color:var(--af-deep);cursor:pointer}
+button:hover{background:#eef3ff} button.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.7);text-decoration:underline;border-width:0;padding-left:.75rem} button:disabled{opacity:.5;cursor:default}
+.progress-bar{height:.75rem;background:#e5e5e5;border-radius:.375rem;overflow:hidden;margin:.75rem 0 .5rem} .hero .progress-bar{background:rgba(255,255,255,.28)}
+.progress-bar__value{display:block;height:100%;background:linear-gradient(90deg,var(--af-cyan),var(--af-lavender));border-radius:.375rem;transition:width .4s}
+.stats{display:flex;gap:2rem;flex-wrap:wrap;margin-top:.5rem} .stat b{display:block;font-size:1.35rem} .stat span{font-size:.8rem;opacity:.85}
+.now{margin-top:1rem;padding:.75rem 1rem;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:var(--radius);backdrop-filter:blur(2px)}
+ol{list-style:none;margin:0;padding:0} li.step{display:flex;gap:.75rem;align-items:flex-start;padding:.6rem 0;border-bottom:1px solid #ececec}
+li.step:last-child{border:0} .dot{flex:0 0 1.5rem;height:1.5rem;border-radius:50%;display:grid;place-items:center;font-size:.8rem;color:#fff;background:#c9c9c9}
+.s-run .dot{background:linear-gradient(135deg,var(--af-blue),var(--af-violet));animation:pulse 1.2s infinite} .s-ok .dot{background:var(--ok)} .s-warn .dot{background:var(--warn);color:#181818} .s-err .dot{background:var(--err)}
+@keyframes pulse{50%{box-shadow:0 0 0 .4rem rgba(106,43,214,.28)}}
+.name{font-weight:600}.hint{color:var(--muted);font-size:.85rem}.time{margin-left:auto;text-align:right;white-space:nowrap;color:var(--muted);font-size:.85rem}
+.badge{display:inline-block;padding:0 .5rem;border-radius:.75rem;background:#ecebea;font-size:.75rem;margin-left:.4rem}
+.group{font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:1rem 0 .25rem}
+.next li{padding:.35rem 0}.note{border-left:4px solid var(--warn);background:#fff8ee;padding:.6rem .9rem;border-radius:.25rem;margin-top:.75rem}
+</style></head><body><div class="wrap">
+
+<div class="card hero">
+  <h1><em>Set up IT Service Cloud</em> for your employees.<br>One click.</h1>
+  <p class="sub">Turns on ITSM, builds the Knowledge library, tags it for the portal and sets up <span style="color:var(--af-lavender)">Product search</span>. Safe to run again.</p>
+  <button id="go">Run setup</button> <button id="replay" class="ghost" title="Design preview: runs a simulated setup at 40x speed">Preview a run (40x)</button>
+  <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Setup progress" id="bar"><span class="progress-bar__value" id="fill" style="width:0%"></span></div>
+  <div class="stats">
+    <div class="stat"><b id="pct">0%</b><span>complete</span></div>
+    <div class="stat"><b id="elapsed">0:00</b><span>elapsed</span></div>
+    <div class="stat"><b id="eta" style="color:var(--af-lavender)">about 20 min</b><span>estimated remaining</span></div>
+  </div>
+  <div class="now" id="now" aria-live="polite">Ready. A full first run takes about 20 minutes. Keep this tab open and in front.</div>
+</div>
+
+<div class="card"><ol id="steps"></ol></div>
+
+<div class="card next" id="next" hidden>
+  <h2 style="margin-top:0;color:var(--af-deep)">All done. Two minutes of clicks left</h2>
+  <ol>
+    <li>☐ Add the <b>Embedded Messaging</b> component to the portal footer and publish the site</li>
+    <li>☐ Open the <b>IT Employee Assistant</b>, add the Knowledge library, make a new version, save, commit and <b>activate</b> it</li>
+    <li>☐ Install <b>Request a Laptop</b> from the Unified Catalog</li>
+    <li>☐ Set your <b>real email address</b> so notifications arrive</li>
+  </ol>
+</div>
+
+</div>
+<script>
+/* Expected seconds per step, taken from the real runs on fresh orgs 5 and 6 (2026-11-25). */
+var STEPS=[
+ {g:'Get ready',  k:'prereq',  n:'Data Cloud is on',                       w:2,   h:''},
+ {g:'Get ready',  k:'settings',n:'Incident, Problem Management and IT Service Enablement on', w:2, h:''},
+ {g:'Get ready',  k:'dataspace',n:'Default data space access granted',      w:2,   h:''},
+ {g:'Get ready',  k:'owd',     n:'Sharing defaults raised (never lowered)', w:27,  h:'Deploys the sharing changes and checks them afterwards.'},
+ {g:'Knowledge',  k:'library', n:'Knowledge Data Library built and indexed',w:270, h:'Usually about 4 to 5 minutes. This is Data Cloud building the index, nothing to do but wait.'},
+ {g:'Knowledge',  k:'tags',    n:'Portal and Public tags on Knowledge data',w:45,  h:'About 300 small calls.'},
+ {g:'Knowledge',  k:'policy',  n:'Employee access policy created',          w:2,   h:''},
+ {g:'Knowledge',  k:'kstreams',n:'Knowledge articles loaded into Data Cloud',w:210, h:'Fresh orgs have never loaded them. Takes about 3 to 4 minutes.'},
+ {g:'Knowledge',  k:'rebuild', n:'Knowledge search index rebuilt',          w:360, h:'The longest step: 5 to 8 minutes. The page confirms the index really contains your articles.'},
+ {g:'Product search',k:'pstreams',n:'Product data streams created and loaded',w:60, h:'Waits until the product data has actually loaded.'},
+ {g:'Product search',k:'pmap', n:'Products mapped to the Product model',     w:12,  h:''},
+ {g:'Product search',k:'pindex',n:'Product search index built',              w:140, h:'About 2 minutes.'},
+ {g:'Product search',k:'ptags',n:'Portal and Public tags on Product data',   w:100, h:'About 650 small calls.'},
+ {g:'Product search',k:'pcm',  n:'Catalog index requested',                  w:3,   h:'Keeps building in the background.'}
+];
+var TOTAL=STEPS.reduce(function(a,s){return a+s.w;},0), SPEED=40;
+function fmt(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+('0'+s%60).slice(-2);}
+function eta(sec){ if(sec<45){return 'under a minute';} var m=Math.round(sec/60); return 'about '+m+' min'; }
+var ol=document.getElementById('steps'),lastG='';
+STEPS.forEach(function(s,i){ if(s.g!==lastG){var g=document.createElement('div');g.className='group';g.textContent=s.g;ol.appendChild(g);lastG=s.g;}
+  var li=document.createElement('li');li.className='step s-wait';li.id='st'+i;
+  li.innerHTML='<div class="dot">'+(i+1)+'</div><div><div class="name">'+s.n+'</div><div class="hint">'+(s.h||'')+'</div></div><div class="time" id="t'+i+'">~'+(s.w>=60?Math.round(s.w/60)+' min':s.w+' s')+'</div>';
+  ol.appendChild(li);});
+function setState(i,cls,mark,t){var li=document.getElementById('st'+i);li.className='step '+cls;li.querySelector('.dot').textContent=mark;if(t!==undefined){document.getElementById('t'+i).textContent=t;}}
+var timer=null;
+function preview(){
+  clearInterval(timer);document.getElementById('next').hidden=true;
+  STEPS.forEach(function(s,i){setState(i,'s-wait',i+1,'~'+(s.w>=60?Math.round(s.w/60)+' min':s.w+' s'));});
+  var t0=Date.now(),idx=0,stepStart=0,done=0,doneExpected=0,doneActual=0;
+  // a little variation so the estimate visibly adapts: the slow steps run 20% long in this preview
+  function actualFor(s){return s.w*(s.w>100?1.2:1);}
+  timer=setInterval(function(){
+    var now=(Date.now()-t0)/1000*SPEED, s=STEPS[idx], inStep=now-stepStart, act=actualFor(s);
+    setState(idx,'s-run','▶','running '+fmt(inStep)+' of ~'+fmt(s.w));
+    var frac=Math.min(inStep/act,0.98), doneW=0; for(var j=0;j<idx;j++){doneW+=STEPS[j].w;}
+    var pct=Math.min(100,(doneW+frac*s.w)/TOTAL*100);
+    // adaptive estimate: scale what is left by how fast this run is going compared with the expected times
+    var pace=doneExpected>0?Math.max(.7,Math.min(2,doneActual/doneExpected)):1;
+    var left=(s.w*(1-frac)+STEPS.slice(idx+1).reduce(function(a,x){return a+x.w;},0))*pace;
+    document.getElementById('fill').style.width=pct+'%';document.getElementById('bar').setAttribute('aria-valuenow',Math.round(pct));
+    document.getElementById('pct').textContent=Math.round(pct)+'%';document.getElementById('elapsed').textContent=fmt(now);document.getElementById('eta').textContent=eta(left);
+    document.getElementById('now').innerHTML='<b>Step '+(idx+1)+' of '+STEPS.length+': '+s.n+'</b>'+(s.h?'<div class="hint" style="color:#d8e6fe">'+s.h+'</div>':'');
+    if(inStep>=act){ setState(idx,(s.k==='owd'?'s-warn':'s-ok'),(s.k==='owd'?'!':'✓'),fmt(act)); doneExpected+=s.w;doneActual+=act; idx++; stepStart=now;
+      if(idx>=STEPS.length){clearInterval(timer);document.getElementById('fill').style.width='100%';document.getElementById('pct').textContent='100%';document.getElementById('eta').textContent='done';
+        document.getElementById('now').innerHTML='<b>All steps finished.</b> One warning: Broadcast and Product Configuration Section sharing was skipped because those features are not on in this org yet.';document.getElementById('next').hidden=false;}}
+  },100);
+}
+document.getElementById('replay').onclick=preview;
+document.getElementById('go').onclick=function(){alert('Design preview only. In the real page this starts the setup.');};
+</script></body></html>

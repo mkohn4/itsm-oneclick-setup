@@ -1,0 +1,539 @@
+<apex:page controller="OneClickSetupController" showHeader="true" sidebar="false" docType="html-5.0">
+<style>
+#oc{--af-blue:#2f4bff;--af-indigo:#2d1fa8;--af-deep:#1b1470;--af-violet:#6a2bd6;--af-magenta:#c04df0;--af-lavender:#c9b8ff;--af-cyan:#4fd1ff;--ok:#2e844a;--warn:#fe9339;--err:#ba0517;--muted:#444;
+ max-width:860px;margin:0 auto;padding:1rem;font:14px/1.45 "Salesforce Sans",-apple-system,"Segoe UI",Arial,sans-serif;color:#181818}
+#oc *{box-sizing:border-box}
+#oc .card{background:#fff;border:1px solid #c9c9c9;border-radius:.5rem;padding:1.25rem;margin-bottom:1rem}
+#oc .hero{position:relative;overflow:hidden;color:#fff;border:0;border-radius:.5rem .5rem 2.5rem 2.5rem;padding:2rem 1.75rem 2.25rem;
+ background:radial-gradient(ellipse at 0% 100%,rgba(192,77,240,.85),transparent 55%),radial-gradient(ellipse at 100% 105%,rgba(106,43,214,.9),transparent 50%),linear-gradient(160deg,var(--af-blue) 0%,var(--af-indigo) 55%,var(--af-deep) 100%)}
+#oc .hero h1{margin:0 0 .4rem;color:#fff;font-size:2rem;line-height:1.15} #oc .hero h1 em{font-style:normal;color:var(--af-lavender)}
+#oc .hero .sub{color:#e7e0ff;max-width:36rem;margin:0 0 1rem}
+#oc button{font:inherit;font-weight:600;border-radius:.25rem;padding:.65rem 1.5rem;border:2px solid #1b5ccf;background:#fff;color:var(--af-deep);cursor:pointer}
+#oc button:hover{background:#eef3ff} #oc button:disabled{opacity:.5;cursor:default}
+#oc .progress-bar{height:.75rem;background:rgba(255,255,255,.28);border-radius:.375rem;overflow:hidden;margin:1rem 0 .5rem}
+#oc .progress-bar__value{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--af-cyan),var(--af-lavender));border-radius:.375rem;transition:width .4s}
+#oc .stats{display:flex;gap:2rem;flex-wrap:wrap} #oc .stat b{display:block;font-size:1.35rem} #oc .stat span{font-size:.8rem;opacity:.85}
+#oc .now{margin-top:1rem;padding:.75rem 1rem;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:.5rem}
+#oc .now .hint{color:#d8e6fe}
+#ck{list-style:none;margin:0;padding:0}
+#ck li.step{display:flex;gap:.75rem;align-items:flex-start;padding:.6rem 0;border-bottom:1px solid #ececec}
+#ck li.step:last-child{border:0}
+#ck .dot{flex:0 0 1.5rem;height:1.5rem;border-radius:50%;display:grid;place-items:center;font-size:.8rem;color:#fff;background:#c9c9c9}
+#ck .s-run .dot{background:linear-gradient(135deg,#2f4bff,#6a2bd6);animation:ocpulse 1.2s infinite}
+#ck .s-ok .dot{background:#2e844a} #ck .s-warn .dot{background:#fe9339;color:#181818} #ck .s-bad .dot{background:#ba0517}
+@keyframes ocpulse{50%{box-shadow:0 0 0 .4rem rgba(106,43,214,.28)}}
+#ck .name{font-weight:600} #ck .hint{color:#444;font-size:.85rem} #ck .time{margin-left:auto;text-align:right;white-space:nowrap;color:#444;font-size:.85rem}
+#ck .group{font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:#444;margin:1rem 0 .25rem}
+#oc .alert{margin:0 0 1rem;padding:.75rem 1rem;border-radius:.25rem;border-left:6px solid #2e844a;background:#eaf5ea}
+#oc .alert2{margin:0 0 1rem;padding:.75rem 1rem;border-radius:.25rem;border-left:6px solid #2f4bff;background:#eef3ff}
+#oc .next ol{margin:0;padding-left:1.2rem} #oc .next li{padding:.3rem 0}
+#oc [hidden]{display:none}
+#log{white-space:pre-wrap;background:#f3f3f3;padding:8px;max-height:340px;overflow:auto;font-size:12px}
+</style>
+<div id="oc">
+<div class="card hero">
+  <h1><em>Set up IT Service Cloud</em> for your employees.<br/>One click.</h1>
+  <p class="sub">Turns on ITSM, builds the Knowledge library, tags it for the portal and sets up Product search. Safe to run again: each step checks first.</p>
+  <button id="go" onclick="runAll()">Run setup</button> <button id="refresh" onclick="refreshCatalog()">Refresh product catalog</button>
+  <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Setup progress" id="bar"><span class="progress-bar__value" id="fill"></span></div>
+  <div class="stats">
+    <div class="stat"><b id="pct">0%</b><span>complete</span></div>
+    <div class="stat"><b id="elapsed">0:00</b><span>elapsed</span></div>
+    <div class="stat"><b id="eta" style="color:#c9b8ff">about 24 min</b><span>estimated remaining</span></div>
+  </div>
+  <div class="now" id="now" aria-live="polite">Ready. A full first run takes about 24 minutes. Later, clicking Refresh product catalog (after you install catalog items) takes another 10 to 12 minutes — plan for about 35 minutes total, across both clicks. Keep this tab open and in front.</div>
+</div>
+<div id="part1" class="alert" hidden="hidden">✔ <b>Part 1 setup is ready.</b> Knowledge is built, tagged and indexed. You can add the Knowledge library to the IT Employee Assistant now. Product setup keeps running below.</div>
+<div id="part2" class="alert2" hidden="hidden"><b>Part 2 data is ready.</b> Install the catalog items you need (for example Request a Laptop), then click <b>Refresh product catalog</b>. It reloads the product data, rebuilds the Product search index and requests the catalog index — usually 10 to 12 minutes, so keep the tab open until it says "refreshed."</div>
+<div class="card"><ul id="ck"></ul></div>
+<div class="card next" id="next" hidden="hidden">
+  <h2 style="margin-top:0;color:#1b1470">Setup finished. A few clicks left</h2>
+  <ol>
+    <li>Add the <b>Embedded Messaging</b> component to the portal footer and publish the site</li>
+    <li>Open the <b>IT Employee Assistant</b>, add the Knowledge library, make a new version, save, commit and <b>activate</b> it</li>
+    <li>Install <b>Request a Laptop</b> from the Unified Catalog, then click <b>Refresh product catalog</b></li>
+    <li>Set your <b>real email address</b> so notifications arrive</li>
+  </ol>
+</div>
+<details class="card" id="logbox"><summary><b>Log</b> (timestamped, every step and error; open this and click Copy log when asking for help)</summary><p><button type="button" onclick="copyLog()">Copy log</button> <span id="copied"></span></p><div id="log"></div></details>
+</div>
+<script>
+var SID = '{!$Api.Session_ID}';
+var ORG = '{!orgDomain}';
+var API = '/services/data/v67.0';
+var MD  = '68.0';
+var POLICY = {"label":"External Auth User","name":"External_Auth_User","rules":[{"action":["TupleRead"],"category":"GOVERNANCE_POLICY_RULE_DEFINITION","effect":"Permit","label":"Rule 1","name":"External_Auth_User_Rule_1","principalAuthenticationLevel":"AUTHENTICATED","principalScopeType":"ANY","resourceScopeType":"ANY","ruleConsumer":"DATACLOUD","transformPrecedence":0,"when":{"operands":[{"group":{"operands":[{"condition":{"clause":"WHEN","operator":"IS","resourcePath":"ENTITYTYPE","values":[{"textValue":"OBJECT"}]}},{"condition":{"clause":"WHEN","operator":"IS","resourcePath":"ENTITYTYPE","values":[{"textValue":"FIELD"}]}}],"operator":"OR"}},{"group":{"operands":[{"condition":{"clause":"WHEN","operator":"CONTAINS_ANY","resourcePath":"TAG","values":[{"reference":"DataGovernanceTags.ExternalData.Visibility.Portal","referenceType":"STANDARD_TAG"}]}}],"operator":"AND"}}],"operator":"AND"}}]};
+var STEPS = [['prereq','Data Cloud is on'],['settings','Incident Management and IT Service Enablement on (Problem Management: use the button above)'],
+  ['dataspace','Default data space access granted to you (DC Default DataSpace Access)'],
+  ['owd','Default External Access (org-wide defaults) set for Incident, Product, Catalog, Knowledge and related objects'],
+  ['library','Knowledge Data Library created and READY'],['tags','Portal + Public tags on Knowledge objects and fields'],
+  ['policy','External_Auth_User access policy exists'],['kstreams','Knowledge articles loaded into Data Cloud (Knowledge_kav_Home stream has run)'],['rebuild','KA_Knowledge search index rebuilt (after tags + policy)'],
+  ['pstreams','Product data streams created and loaded (Product2, ProductCatalog, ProductCategory, ProductCategoryProduct)'],
+  ['pmap','Product2_Home mapped to Product (incl. Is Active, Used For)'],
+  ['pindex','Search index named Product created and READY (filters: Active, Used For)'],
+  ['ptags','Portal + Public tags on the Product objects and streams'],
+  ['pcm','Product catalog refreshed: data reloaded, Product search index rebuilt, catalog index requested (click Refresh product catalog)']];
+function copyLog(){var t=el('log').textContent; var done=function(){el('copied').textContent='Copied.';}; if(navigator.clipboard){navigator.clipboard.writeText(t).then(done,function(){});}else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');document.body.removeChild(a);done();}}
+function el(id){return document.getElementById(id);}
+function log(s){var l=el('log'); l.textContent += new Date().toLocaleTimeString()+'  '+s+'\n'; l.scrollTop=l.scrollHeight;}
+// ---- progress UI: weights are expected seconds from the real fresh-org runs ----
+var META={prereq:['Get ready',2,''],settings:['Get ready',2,''],dataspace:['Get ready',2,''],owd:['Get ready',27,'Deploys the sharing changes and checks them afterwards.'],
+ library:['Knowledge',270,'Usually 4 to 5 minutes. Data Cloud is building the index; nothing to do but wait.'],tags:['Knowledge',45,'About 300 small calls.'],policy:['Knowledge',2,''],
+ kstreams:['Knowledge',230,'Started in the background at the beginning. Usually mostly done by now, but can still take 3 to 4 minutes.'],rebuild:['Knowledge',330,'The longest step: 5 to 6 minutes. Confirms the index really contains your articles.'],
+ pstreams:['Product search',20,'Also started at the beginning; waits until the product data has actually loaded.'],pmap:['Product search',12,''],pindex:['Product search',400,'About 6 to 7 minutes.'],ptags:['Product search',90,'About 650 small calls.'],
+ pcm:['Product search',660,'Click Refresh product catalog after you install catalog items. Usually 10 to 12 minutes on its own (reloads product data, rebuilds the Product search index, requests the catalog index) — can run longer if a product data stream is slow; this step waits instead of failing.']};
+var P={t0:0,timer:null,doneW:0,doneExp:0,doneAct:0,done:{},cur:null,curStart:0,total:0,seen:0};
+function fmt(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+('0'+s%60).slice(-2);}
+function etaTxt(sec){if(sec<45){return 'under a minute';}return 'about '+Math.round(sec/60)+' min';}
+function stepLabel(id){return STEPS.filter(function(s){return s[0]===id;})[0][1];}
+function pbar(pct){el('fill').style.width=pct+'%';el('bar').setAttribute('aria-valuenow',Math.round(pct));el('pct').textContent=Math.round(pct)+'%';}
+function tick(){
+  if(!P.cur){return;} var now=(Date.now()-P.t0)/1000, m=META[P.cur], inStep=(Date.now()-P.curStart)/1000, frac=Math.min(inStep/m[1],0.98);
+  var left=m[1]*(1-frac), pace=P.doneExp>0?Math.max(.7,Math.min(2,P.doneAct/P.doneExp)):1;
+  STEPS.forEach(function(s){if(s[0]!=='pcm'&&!P.done[s[0]]&&s[0]!==P.cur&&P.order.indexOf(s[0])>P.order.indexOf(P.cur)){left+=META[s[0]][1];}});
+  pbar(Math.min(99,(P.doneW+frac*m[1])/P.total*100)); el('elapsed').textContent=fmt(now); el('eta').textContent=etaTxt(left*pace);
+  var t=el('t_'+P.cur); if(t){t.textContent='running '+fmt(inStep)+' of ~'+fmt(m[1]);}
+  el('now').innerHTML='<b>Step '+(P.order.indexOf(P.cur)+1)+' of '+P.order.length+': '+stepLabel(P.cur)+'</b>'+(m[2]?'<div class="hint">'+m[2]+'</div>':'');
+}
+function startProgress(){P.order=STEPS.map(function(s){return s[0];}).filter(function(i){return i!=='pcm';});P.total=P.order.reduce(function(a,i){return a+META[i][1];},0);
+  P.t0=Date.now();P.doneW=0;P.doneExp=0;P.doneAct=0;P.done={};P.cur=null;clearInterval(P.timer);P.timer=setInterval(tick,500);pbar(0);el('eta').textContent='about 24 min';}
+function stopProgress(ok,msg){clearInterval(P.timer);P.cur=null;if(ok){pbar(100);el('eta').textContent='done';}el('now').innerHTML=msg;}
+// Scoped progress tracker for the standalone Refresh product catalog action (separate from the P/startProgress state used by Run setup).
+function startPcmProgress(){
+  var total=META.pcm[1], t0=Date.now();
+  pbar(0); el('elapsed').textContent='0:00'; el('eta').textContent=etaTxt(total);
+  var timer=setInterval(function(){
+    var now=(Date.now()-t0)/1000, frac=Math.min(now/total,0.98);
+    pbar(frac*100); el('elapsed').textContent=fmt(now);
+    el('eta').textContent = now<total ? etaTxt(total-now) : 'any moment now';
+  },500);
+  return {stop:function(ok){clearInterval(timer); if(ok){pbar(100);el('eta').textContent='done';}}};
+}
+function mark(id,cls,txt){ if(cls=='bad'){el('logbox').open=true;}
+  var li=el('s_'+id), lab=stepLabel(id), warn=(txt.indexOf('⚠ ')===0), note='';
+  var k=txt.indexOf(' — '); if(k>=0){note=txt.substring(k+3);}
+  var st=(cls=='ok')?'s-ok':(cls=='bad')?'s-bad':(cls=='run'&&warn)?'s-warn':(cls=='run')?'s-run':'s-wait';
+  li.className='step '+st; li.querySelector('.dot').textContent=(st=='s-ok'?'✓':st=='s-bad'?'✘':st=='s-warn'?'!':st=='s-run'?'▶':(li.getAttribute('data-n')));
+  li.querySelector('.hint').textContent=note||META[id][2];
+  if(st=='s-run'&&P.timer&&id!=='pcm'&&P.cur!==id){P.cur=id;P.curStart=Date.now();}
+  if((st=='s-ok'||st=='s-warn'||st=='s-bad')&&!P.done[id]&&id!=='pcm'&&P.timer){var act=(Date.now()-P.curStart)/1000;P.done[id]=1;P.doneW+=META[id][1];P.doneExp+=META[id][1];P.doneAct+=act;li.querySelector('.time').textContent=fmt(act);if(P.cur===id){P.cur=null;}}
+  if(id==='pcm'&&st!=='s-wait'){li.querySelector('.time').textContent=(st=='s-run')?'working…':'';}
+}
+function initList(){el('ck').innerHTML=''; var lastG='';
+  STEPS.forEach(function(s,i){var m=META[s[0]]; if(m[0]!==lastG){var g=document.createElement('div');g.className='group';g.textContent=m[0];el('ck').appendChild(g);lastG=m[0];}
+    var li=document.createElement('li');li.id='s_'+s[0];li.setAttribute('data-n',i+1);
+    li.innerHTML='<div class="dot"></div><div><div class="name"></div><div class="hint"></div></div><div class="time" id="t_'+s[0]+'"></div>';
+    li.querySelector('.name').textContent=s[1]; el('ck').appendChild(li);
+    mark(s[0],'wait',s[1]); li.querySelector('.time').textContent=m[1]>=60?'~'+Math.round(m[1]/60)+' min':'~'+m[1]+' s';});}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+
+// REST call to the org with the page session. Falls back to an Apex callout if the browser fetch is blocked.
+function api(method, path, body, forceRemote){
+  var opt={method:method,headers:{'Authorization':'Bearer '+SID,'Content-Type':'application/json'}};
+  if(body!==undefined&&body!==null){opt.body=typeof body==='string'?body:JSON.stringify(body);}
+  return (forceRemote?Promise.reject(new Error('forced')):fetch(ORG+path,opt)).then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t);}catch(e){} return {status:r.status,json:j,text:t};});})
+   .catch(function(e){
+     return new Promise(function(resolve){
+       Visualforce.remoting.Manager.invokeAction('{!$RemoteAction.OneClickSetupController.apexCall}',method,path,opt.body||'',function(res,ev){
+         if(!ev.status){resolve({status:0,json:null,text:'REMOTING '+ev.message});return;}
+         var sp=res.indexOf(' '); var t=res.substring(sp+1); var j=null; try{j=JSON.parse(t);}catch(x){}
+         resolve({status:parseInt(res.substring(0,sp),10),json:j,text:t});},{escape:false,timeout:120000});
+     });
+   });
+}
+function apexRemote(name){var args=[].slice.call(arguments,1);return new Promise(function(resolve,reject){
+  Visualforce.remoting.Manager.invokeAction(name,...args.concat([function(r,ev){ev.status?resolve(r):reject(ev.message);},{escape:false}]));});}
+
+// ---- Metadata API (SOAP) with the page session: read -> change fields -> update ----
+function soap(body){ return apexRemote('{!$RemoteAction.OneClickSetupController.metadataSoap}',body).then(function(r){ if(/^ERROR:/.test(r)){throw new Error(r);} return r; }); }
+// Pure helper (also unit-tested in node): from a readMetadata response, build the updateMetadata body with the changes applied.
+function buildSettingUpdate(type, readXml, changes){
+  var m=readXml.match(/<records[^>]*>([\s\S]*?)<\/records>/); if(!m){return {error:'read '+type+': '+readXml.substring(0,300)};}
+  var vals={},order=[],pending=[];
+  m[1].replace(/<([A-Za-z0-9_]+)>([^<]*)<\/\1>/g,function(all,k,v){vals[k]=v;order.push(k);return all;});
+  Object.keys(changes).forEach(function(k){ if(vals[k]===String(changes[k])){return;} pending.push(k); if(!(k in vals)){order.push(k);} vals[k]=String(changes[k]); });
+  if(!pending.length){return {same:true};}
+  return {pending:pending,body:'<m:metadata xsi:type="m:'+type+'">'+order.map(function(k){return '<m:'+k+'>'+vals[k]+'</m:'+k+'>';}).join('')+'</m:metadata>'};
+}
+function setSetting(type, fullName, changes){
+  return soap('<m:readMetadata><m:type>'+type+'</m:type><m:fullNames>'+fullName+'</m:fullNames></m:readMetadata>').then(function(x){
+    var u=buildSettingUpdate(type,x,changes); if(u.error){throw new Error(u.error);} if(u.same){return 'already set';}
+    return soap('<m:updateMetadata>'+u.body+'</m:updateMetadata>').then(function(y){
+      if(/<success>true<\/success>/.test(y)){return 'set '+u.pending.join(', ');} throw new Error('update '+type+': '+y.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').substring(0,400));});
+  });
+}
+function stepPrereq(){
+  return api('GET',API+'/ssot/data-spaces').then(function(r){
+    if(r.status!==200){throw new Error('Data Cloud not enabled yet ('+r.status+' '+r.text.substring(0,160)+'). Turn on Data Cloud, assign CDPAdmin, then run again.');}
+    return api('GET',API+'/ssot/data-governance/tags').then(function(t){if(t.status!==200){throw new Error('Data governance not available: '+t.text.substring(0,200)+'  (assign the Data Cloud Architect / CDPAdmin permission set)');}});
+  });
+}
+function stepSettings(){
+  // Proven on org8 (2026-11-25): the master flags alone only flip the Setup Audit Trail marker and leave the real
+  // Setup page stuck "In Progress" on "Turn on field validations". Deploying these 4 extra sub-fields in the SAME
+  // job (enableIncidentValidations, enableEmailToIncident, enableAutoCreationOfProblem, enableProblemValidations)
+  // completes the async provisioning with zero UI click.
+  // CORRECTED on org11 (2026-11-25, genuinely fresh org): enableITSMIncidentMgmt and enableIncidentMgmt are TWO
+  // SEPARATE real fields on this Settings type. On a fresh org enableIncidentMgmt defaults to true already, so an
+  // earlier version of this payload that set only enableIncidentMgmt was a no-op and left enableITSMIncidentMgmt
+  // (the field that actually drives the Incident Management page's master "Turn On" button) at its false default -
+  // org8 masked this because enableITSMIncidentMgmt there was already true from an earlier headless-click test.
+  // Both fields must be deployed true. Needs API 68.0+ (62.0 rejects itServiceEnablement; below 68.0 these fields
+  // silently vanish with no error).
+  var jobs=[['IncidentMgmtSettings','IncidentMgmt',{
+    enableIncidentMgmt:true,
+    enableITSMIncidentMgmt:true,
+    itServiceEnablement:true,
+    enableITSMProblemMgmt:true,
+    enableIncidentValidations:true,
+    enableEmailToIncident:true,
+    enableAutoCreationOfProblem:true,
+    enableProblemValidations:true
+  }]];
+  var p=Promise.resolve(); jobs.forEach(function(j){p=p.then(function(){return setSetting(j[0],j[1],j[2]).then(function(m){log(j[0]+': '+m);});});}); return p;
+}
+function pollLibrary(id){
+  function tick(n){return api('GET',API+'/einstein/data-libraries/'+id).then(function(r){var s=r.json&&r.json.status; log('library status: '+s);
+    if(s==='READY'){return;} if(s==='FAILED'||n>60){throw new Error('library '+s+' after '+n+' checks');} return sleep(20000).then(function(){return tick(n+1);});});}
+  return tick(0);
+}
+function stepLibrary(){
+  return api('GET',API+'/einstein/data-libraries').then(function(r){
+    var libs=(r.json&&r.json.libraries)||[]; var ex=libs.filter(function(l){return l.sourceType==='KNOWLEDGE';})[0];
+    if(ex){log('reusing existing Knowledge library '+ex.libraryId+' ('+ex.status+')'); return ex.status==='READY'?null:pollLibrary(ex.libraryId);}
+    return apexRemote('{!$RemoteAction.OneClickSetupController.contentFields}').then(function(fields){
+      log('content fields: '+fields.join(', '));
+      var body={masterLabel:'Knowledge',developerName:'Knowledge',description:'Knowledge articles for employee agents',groundingSource:{sourceType:'KNOWLEDGE',knowledgeConfig:{primaryIndexField1:'Title',primaryIndexField2:'Summary',contentFields:fields,dataCategorySelectionIds:[],dataCategorySelectionNames:[],isDataCategoryRuleEnabled:false,isRestrictToPublicArticle:false}}};
+      return api('POST',API+'/einstein/data-libraries',body).then(function(c){
+        var id=c.json&&c.json.libraryId; if(!id){throw new Error('create library '+c.status+' '+c.text.substring(0,300));}
+        log('created library '+id); return api('POST',API+'/einstein/data-libraries/'+id+'/indexing',{}).then(function(i){log('indexing: '+i.status+' '+(i.json&&i.json.message));return pollLibrary(id);});
+      });
+    });
+  });
+}
+var KDMOS=['KA_Knowledge_chunk__dlm','KA_Knowledge_index__dlm','ssot__KnowledgeArticleVersion__dlm','DataCategorySelectionCustom__dlm'];
+var KDLOS=['KA_Knowledge_chunk__dll','KA_Knowledge_index__dll','Knowledge_kav_Home__dll'];
+var TAGS=['ExternalData.Visibility.Portal','ExternalData.Visibility.Public'];
+function allAssignments(){var seen={};function page(off){return api('GET',API+'/ssot/data-governance/tag-assignments?limit=200&offset='+off).then(function(r){
+  ((r.json&&r.json.tagAssignments)||[]).forEach(function(a){seen[a.objectName+'|'+(a.fieldName||'')+'|'+a.tagFullyQualifiedName]=1;});
+  return (r.json&&r.json.nextPageUrl)?page(off+200):seen;});} return page(0);}
+function tagObjects(DMOS,DLOS,OPT){
+  var items=[];
+  var chain=Promise.resolve();
+  DMOS.forEach(function(o){chain=chain.then(function(){return api('GET',API+'/ssot/data-model-objects/'+o).then(function(r){
+    if(r.status!==200){throw new Error(o+' not found yet: build/refresh the Knowledge index and run again');}
+    items.push([o,'']); r.json.fields.forEach(function(f){items.push([o,f.name]);});});});});
+  // DLOs: direct GET by name (the list endpoint is paged at 20). OPT = optional ones, skipped if absent.
+  DLOS.concat(OPT||[]).forEach(function(o){var optional=(OPT||[]).indexOf(o)>=0;
+    chain=chain.then(function(){return api('GET',API+'/ssot/data-lake-objects/'+o).then(function(r){
+      var d=r.status===200&&r.json&&r.json.dataLakeObjects&&r.json.dataLakeObjects[0];
+      if(!d){ if(optional){log(o+' not present, skipped');return;} throw new Error(o+' not found yet: wait for the library index to finish and run again');}
+      items.push([o,'']); (d.dataLakeFieldInfoRepresentation||d.fields||[]).forEach(function(f){items.push([o,f.name]);});});});});
+  return chain.then(allAssignments).then(function(seen){
+    var todo=[]; TAGS.forEach(function(t){items.forEach(function(it){ if(!seen[it[0]+'|'+it[1]+'|'+t]){
+      var b={objectName:it[0],tagFullyQualifiedName:t}; if(it[1]){b.fieldName=it[1];} todo.push(b);}});});
+    log('tags: '+todo.length+' missing of '+(items.length*TAGS.length)); var done=0,fail=0;
+    function worker(){var b=todo.shift(); if(!b){return Promise.resolve();} return api('POST',API+'/ssot/data-governance/tag-assignments',b).then(function(r){
+      if(r.status>=200&&r.status<300){done++;}else{fail++; log('tag fail '+b.objectName+'.'+(b.fieldName||'')+': '+r.status+' '+r.text.substring(0,120));}
+      if((done+fail)%50===0){log('tags posted '+(done+fail));} return worker();});}
+    var ws=[];for(var i=0;i<6;i++){ws.push(worker());}
+    return Promise.all(ws).then(function(){log('tags done: '+done+' ok, '+fail+' failed'); if(fail){throw new Error(fail+' tag calls failed');}});
+  });
+}
+function stepTags(){return tagObjects(KDMOS,KDLOS);}
+function stepPolicy(){
+  return api('GET',API+'/ssot/data-governance/access-policies').then(function(r){
+    var ex=((r.json&&r.json.records)||[]).filter(function(p){return p.name==='External_Auth_User';})[0];
+    if(ex){log('policy External_Auth_User already exists'); return;}
+    return api('POST',API+'/ssot/data-governance/access-policies',POLICY).then(function(c){if(c.status<200||c.status>=300){throw new Error('policy '+c.status+' '+c.text.substring(0,300));} log('policy created');});
+  });
+}
+
+// ---- data space: grant the default data space to the person running this page ----
+function q(soql){return api('GET','/services/data/v68.0/query?q='+encodeURIComponent(soql)).then(function(r){return (r.json&&r.json.records)||[];});}
+// Fresh orgs (confirmed org11, 2026-11-25) don't have DC_Default_DataSpace at all - it was only ever created by hand
+// in earlier test orgs, never shipped with this page. Deploy it ourselves via the same zip+SOAP m:deploy path the
+// OWD step uses, so this stays a one-click fix with no separate CLI/package deploy.
+function deployDcDataspacePermSet(){
+  var files=[
+    {name:'package.xml',text:'<?xml version="1.0" encoding="UTF-8"?>\n<Package xmlns="http://soap.sforce.com/2006/04/metadata">\n    <types>\n        <members>DC_Default_DataSpace</members>\n        <name>PermissionSet</name>\n    </types>\n    <version>'+MD+'</version>\n</Package>\n'},
+    {name:'permissionsets/DC_Default_DataSpace.permissionset',text:'<?xml version="1.0" encoding="UTF-8"?>\n<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">\n    <label>DC Default DataSpace Access</label>\n    <hasActivationRequired>false</hasActivationRequired>\n    <dataspaceScopes>\n        <dataspaceScope>default</dataspaceScope>\n        <dataAccessLevel>ALL</dataAccessLevel>\n        <objectAccessLevel>BY_POLICY</objectAccessLevel>\n    </dataspaceScopes>\n</PermissionSet>\n'}
+  ];
+  return soap('<m:deploy><m:ZipFile>'+toBase64(zipStored(files))+'</m:ZipFile><m:DeployOptions><m:singlePackage>true</m:singlePackage><m:rollbackOnError>true</m:rollbackOnError></m:DeployOptions></m:deploy>').then(function(x){
+    var id=(x.match(/<id>([^<]+)<\/id>/)||[])[1]; if(!id){throw new Error('DC_Default_DataSpace deploy not accepted: '+x.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').substring(0,300));}
+    function tick(n){return sleep(5000).then(function(){return soap('<m:checkDeployStatus><m:asyncProcessId>'+id+'</m:asyncProcessId><m:includeDetails>true</m:includeDetails></m:checkDeployStatus>');}).then(function(y){
+      if(/<done>true<\/done>/.test(y)){ if(/<success>true<\/success>/.test(y)&&/<status>Succeeded<\/status>/.test(y)){return;}
+        var errs=(y.match(/<problem>[^<]*<\/problem>/g)||[]).map(function(z){return z.replace(/<[^>]+>/g,'');}).join('; '); throw new Error('DC_Default_DataSpace deploy failed: '+(errs||y.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').substring(0,300)));}
+      if(n>60){throw new Error('DC_Default_DataSpace deploy did not finish in 5 minutes');} return tick(n+1);});}
+    return tick(0);
+  });
+}
+function stepDataspace(){
+  // Grants the default data space to the person running this page and, if she exists, the test employee Julia Anderson.
+  function assign(psId,uid,who){
+    return q("SELECT Id FROM PermissionSetAssignment WHERE AssigneeId='"+uid+"' AND PermissionSetId='"+psId+"'").then(function(a){
+      if(a.length){log(who+': already assigned'); return;}
+      return api('POST','/services/data/v68.0/sobjects/PermissionSetAssignment',{AssigneeId:uid,PermissionSetId:psId}).then(function(r){
+        if(r.status<200||r.status>=300){throw new Error('assign '+who+' '+r.status+' '+r.text.substring(0,200));} log(who+': assigned DC_Default_DataSpace');});});
+  }
+  return q("SELECT Id FROM PermissionSet WHERE Name='DC_Default_DataSpace'").then(function(ps){
+    if(ps.length){return ps[0].Id;}
+    log('DC_Default_DataSpace not found, deploying it now');
+    return deployDcDataspacePermSet().then(function(){log('DC_Default_DataSpace deployed');
+      return q("SELECT Id FROM PermissionSet WHERE Name='DC_Default_DataSpace'").then(function(ps2){
+        if(!ps2.length){throw new Error('DC_Default_DataSpace deploy succeeded but the PermissionSet record was not found');} return ps2[0].Id;});});
+  }).then(function(psId){
+    return apexRemote('{!$RemoteAction.OneClickSetupController.currentUserId}').then(function(uid){
+      return assign(psId,uid,'you').then(function(){
+        return q("SELECT Id FROM User WHERE Name='Julia Anderson' AND IsActive=true LIMIT 1").then(function(j){
+          if(!j.length){log('Julia Anderson not found, skipped'); return;} return assign(psId,j[0].Id,'Julia Anderson');});});});});
+}
+// ---- rebuild KA_Knowledge AFTER tags + policy. Returns a note string if it could not be confirmed. ----
+function searchIndexes(){return api('GET',API+'/ssot/search-index').then(function(r){return (r.json&&r.json.semanticSearchDefinitionDetails)||[];});}
+// ---- Knowledge streams must have run, otherwise the index has nothing to chunk (a fresh clone has never run them) ----
+var KSTREAMS=['Knowledge_kav_Home','DataCategorySelection_Home'];
+function waitForStream(n,i){
+  return api('GET',API+'/ssot/data-streams/'+n).then(function(r){
+    if(r.status===200){return r;}
+    if(i>40){throw new Error(n+' stream not found (Knowledge Data Library may not have finished provisioning it)');}
+    if(i===0){log(n+' stream not provisioned yet, waiting for the Knowledge Data Library step');}
+    return sleep(20000).then(function(){return waitForStream(n,i+1);});
+  });
+}
+function ensureStreamRan(n){
+  return waitForStream(n,0).then(function(r){
+    var go=r.json.isEnabled?Promise.resolve():api('PATCH',API+'/ssot/data-streams/'+n,{isEnabled:true});
+    return go.then(function(){
+      if(r.json.lastRunStatus==='SUCCESS'&&r.json.lastRefreshDate){log(n+' already loaded (last run '+r.json.lastRefreshDate+')');return;}
+      var kick=(r.json.lastRunStatus==='PENDING'||r.json.lastRunStatus==='RUNNING')?Promise.resolve():api('POST',API+'/ssot/data-streams/'+n+'/actions/run',{});
+      return kick.then(function(){
+        var empties=0, url=API+'/ssot/data-streams/'+n;
+        function tick(i){return sleep(15000).then(function(){return api('GET',url);}).then(function(g){
+          if(!(g.json&&g.json.lastRunStatus)){empties++; log(n+' status unreadable (HTTP '+g.status+': '+String(g.text||'').substring(0,160)+')');
+            if(empties>=2){return api('GET',url,null,true).then(function(g2){log(n+' re-read via the server session: '+(g2.json&&g2.json.lastRunStatus)+' (HTTP '+g2.status+')'); return (g2.json&&g2.json.lastRunStatus)?g2:g;});}
+          } else {empties=0;}
+          return g;}).then(function(g){var st=g.json&&g.json.lastRunStatus; if(st){log(n+' '+st);}
+          if(st==='SUCCESS'&&g.json.lastRefreshDate){return;} if(st==='FAILURE'||st==='ERROR'){throw new Error(n+' run failed (status '+st+')');} if(i>=120){log(n+': still '+st+' after 30 minutes, continuing anyway'); return;}
+          var again=(st==='NONE'||!st)&&i%4===3?api('POST',API+'/ssot/data-streams/'+n+'/actions/run',{}).then(function(){log(n+' not started yet, requested a run again');}):Promise.resolve();
+          return again.then(function(){return tick(i+1);});});}
+        return tick(0);});
+    });
+  });
+}
+function kstreamsWork(){return Promise.all(KSTREAMS.map(function(n){return ensureStreamRan(n);}));}
+// The Data Cloud queue is the slow part (8 to 11 minutes on a fresh org), so the stream loads are started at the very beginning
+// and these steps just wait for them. Loading data does not depend on the tags or the policy; only the index rebuild does.
+var BG={};
+function startEarly(){
+  BG.k=kstreamsWork().then(function(){return null;},function(e){return e;});
+  BG.p=pstreamsWork().then(function(){return null;},function(e){return e;});
+  log('Started the Knowledge and Product stream loads in the background (the steps below wait for them)');
+}
+function joinBg(key,work){ if(BG[key]){var q=BG[key]; BG[key]=null; return q.then(function(e){ if(e){throw e;} }); } return work(); }
+function stepKstreams(){return joinBg('k',kstreamsWork);}
+function rebuildIndexNamed(dev,emptyHint,attempt){
+  attempt=attempt||0;
+  // Same operation as the Rebuild button (Aura SemanticSearch.refreshSearchIndex), via the REST tool route.
+  return searchIndexes().then(function(l){
+    var k=l.filter(function(i){return i.developerName===dev;})[0];
+    if(!k){throw new Error(dev+' search index not found: wait for it to finish building, then run again.');}
+    var before=k.indexRefreshedOn;
+    return api('POST',API+'/ssot/mcp/execute',{toolName:'d360_search_index_rebuild',paramsJson:JSON.stringify({searchIndexApiNameOrId:dev})}).then(function(r){
+      var msg=(r.json&&(r.json.result&&r.json.result.message||r.json.error))||r.text.substring(0,200); log('rebuild request ('+dev+'): HTTP '+r.status+' '+msg);
+      if(r.status<200||r.status>=300||(r.json&&r.json.error)){throw new Error('rebuild not accepted: '+msg);}
+      var seenBusy=false;
+      function tick(n){return sleep(20000).then(searchIndexes).then(function(l2){var k2=l2.filter(function(i){return i.developerName===dev;})[0];
+        if(!k2){log(dev+' not in the index list right now (Data Cloud is busy), checking again'); if(n>=90){return 'NOTE: could not read the '+dev+' status. Check Data Cloud > Search Indexes > '+dev+'.';} return tick(n+1);}
+        log(dev+' '+k2.runtimeStatus+' (refreshed '+k2.indexRefreshedOn+')');
+        if(k2.runtimeStatus!=='READY'){seenBusy=true;}
+        // The refresh time changes the moment the rebuild is submitted, so only READY after it left READY counts (or 3 min of READY).
+        if(k2.runtimeStatus==='READY'&&(seenBusy||(n>=9&&k2.indexRefreshedOn!==before))){return;}
+        if(k2.runtimeStatus==='SUBMITTED'&&n>=12){return 'STALE';}
+        if(n>=90){return 'NOTE: the '+dev+' rebuild was submitted but did not report READY in 30 minutes. Check Data Cloud > Search Indexes > '+dev+' > Process History.';}
+        return tick(n+1);});}
+      function retry(why){ if(attempt<1){log(dev+' rebuild '+why+'; submitting it once more'); return rebuildIndexNamed(dev,emptyHint,attempt+1);} return 'NOTE: the '+dev+' rebuild '+why+' twice. Open Data Cloud > Search Indexes > '+dev+' > Process History for the reason. '+(emptyHint||'');}
+      return tick(0).then(function(note){ if(note==='STALE'){return retry('stayed in SUBMITTED for 4 minutes');} if(note){return note;}
+        return api('POST',API+'/ssot/mcp/execute',{toolName:'d360_search_index_process_history',paramsJson:JSON.stringify({searchIndexApiNameOrId:dev,limit:1,offset:1})}).then(function(h){
+          var run=h.json&&h.json.result&&h.json.result.processHistories&&h.json.result.processHistories[0];
+          if(run){log(dev+' rebuild processed '+run.recordsProcessed+' records, '+run.chunksCreated+' chunks ('+run.jobStatus+')');
+            if(run.jobStatus==='FAILED'||(run.recordsProcessed&&!run.chunksCreated)){return retry('failed ('+run.recordsProcessed+' records, '+run.chunksCreated+' chunks)');}
+            if(!run.recordsProcessed){return 'NOTE: the '+dev+' rebuild finished but processed 0 records, so the index is empty. '+(emptyHint||'');}}});});});
+  });
+}
+// The stream can report SUCCESS a moment before the articles are readable by the index job, so wait until they are visible.
+function waitForRows(sql,what,tries){
+  function tick(n){return api('POST',API+'/ssot/query-sql',{sql:sql}).then(function(r){var c=r.json&&r.json.data&&r.json.data[0]&&r.json.data[0][0];
+    if(c>0){log(what+': '+c+' rows visible in Data Cloud'); return sleep(30000);}
+    if(n>=(tries||20)){log(what+': could not confirm rows, continuing'); return;}
+    log(what+': waiting for the data to become visible'); return sleep(15000).then(function(){return tick(n+1);});});}
+  return tick(0);
+}
+function stepRebuild(){return waitForRows('SELECT COUNT(*) FROM ssot__KnowledgeArticleVersion__dlm','Knowledge articles').then(function(){return rebuildIndexNamed('KA_Knowledge','Run the Knowledge_kav_Home stream, then click Rebuild on KA_Knowledge.');});}
+// Part 2 button: reload product data, rebuild the Product index, request the catalog index.
+function refreshStream(n){
+  return api('GET',API+'/ssot/data-streams/'+n).then(function(r){var before=r.json&&r.json.lastRefreshDate;
+    return api('POST',API+'/ssot/data-streams/'+n+'/actions/run',{}).then(function(){
+      function tick(i){return sleep(15000).then(function(){return api('GET',API+'/ssot/data-streams/'+n);}).then(function(g){var st=g.json&&g.json.lastRunStatus,d=g.json&&g.json.lastRefreshDate; log(n+' '+st);
+        if(st==='SUCCESS'&&d&&(d!==before||i>=8)){return;} if(st==='FAILURE'||st==='ERROR'){throw new Error(n+' run failed (status '+st+')');} if(i>=120){log(n+': still '+st+' after 30 minutes, continuing anyway'); return;}
+        var again=(st==='NONE'||!st)&&i%4===3?api('POST',API+'/ssot/data-streams/'+n+'/actions/run',{}):Promise.resolve();
+        return again.then(function(){return tick(i+1);});});}
+      return tick(0);});});
+}
+function refreshCatalog(){
+  el('refresh').disabled=true; el('go').disabled=true; el('part2').hidden=true;
+  var lab=STEPS.filter(function(s){return s[0]==='pcm';})[0][1]; mark('pcm','run',lab+' ...'); log('--- Refresh product catalog ---'); el('now').innerHTML='<b>Refreshing the product catalog</b><div class="hint">Reloads product data, rebuilds the Product search index and requests the catalog index. Usually 10 to 12 minutes &mdash; can run longer if a product data stream is slow, so this keeps waiting instead of failing. Keep this tab open.</div>';
+  var prog=startPcmProgress();
+  var p=Promise.all(PSTREAMS.map(function(o){return refreshStream(o+'_Home');})).then(waitForProducts);
+  p.then(function(){return rebuildIndexNamed('Product','Make sure the product is active, Used For = ServiceProcess, and the Product2_Home stream has run.');})
+   .then(function(n1){return stepPcm().then(function(n2){return n1||n2;});})
+   .then(function(note){ if(typeof note==='string'){mark('pcm','run','⚠ '+lab+' — '+note); log(note); prog.stop(false);} else {mark('pcm','ok',lab); prog.stop(true);} log('Product catalog refreshed. Start a new chat to test the request.'); el('now').innerHTML='<b>Product catalog refreshed.</b> Start a new chat to test the request.'; })
+   .catch(function(e){mark('pcm','bad',lab+' — '+(e.message||e)); log('ERROR pcm: '+(e.message||e)); prog.stop(false);})
+   .then(function(){el('refresh').disabled=false; el('go').disabled=false;});
+}
+// ---- Product data: streams -> mapping -> search index -> tags -> catalog index ----
+var PSTREAMS=['Product2','ProductCatalog','ProductCategory','ProductCategoryProduct'];
+function buildStream(obj,d){
+  var skip={address:1,location:1,base64:1,complexvalue:1,anyType:1,encryptedstring:1};
+  var map={datetime:'DateTime',date:'Date',time:'Text',url:'Url',double:'Number',int:'Number',long:'Number',currency:'Number',percent:'Number'};
+  var fields=d.fields.filter(function(f){return !skip[f.type]&&!f.compoundFieldName;}).map(function(f){return {name:f.name,dataType:map[f.type]||'Text',label:f.label,isPrimaryKey:f.name==='Id'};});
+  var label=obj+'_Home';
+  return {label:label,name:label,datastreamType:'SFDC',datasource:'Salesforce_Home',dataAccessMode:'Ingest',
+    connectorInfo:{connectorType:'SalesforceDotCom',connectorDetails:{name:'SalesforceDotCom_Home',sourceObject:obj}},
+    dataLakeObjectInfo:{category:'Other',label:label,name:label,dataspaceInfo:[{name:'default'}],dataLakeFieldInputRepresentations:fields.map(function(f){return {dataType:f.dataType,isPrimaryKey:f.isPrimaryKey,label:f.label,name:f.name};})},
+    sourceFields:fields.map(function(f){return {name:f.name,dataType:f.dataType};}),refreshConfig:{frequency:{frequencyType:'BATCH'},refreshMode:'UPSERT'}};
+}
+function stepPstreams(){return joinBg('p',pstreamsWork);}
+function pstreamsWork(){
+  var p=Promise.resolve();
+  PSTREAMS.forEach(function(o){var n=o+'_Home'; p=p.then(function(){return api('GET',API+'/ssot/data-streams/'+n).then(function(r){
+    if(r.status===200){ if(r.json.isEnabled){log(n+' already active');return;}
+      return api('PATCH',API+'/ssot/data-streams/'+n,{isEnabled:true}).then(function(a){log(n+' activated: HTTP '+a.status);}); }
+    return api('GET','/services/data/v68.0/sobjects/'+o+'/describe').then(function(d){
+      var body=buildStream(o,d.json);
+      function create(tries){return api('POST',API+'/ssot/data-streams',body).then(function(c){
+        if(c.status>=200&&c.status<300){log(n+' created'); return;}
+        var m=c.text.match(/not available to ingest from the data source: ([A-Za-z0-9_, ]+)/);
+        if(m&&tries<5){var bad=m[1].split(',').map(function(x){return x.trim();}).filter(Boolean); log(n+': dropping fields the source cannot ingest: '+bad.join(', '));
+          body.sourceFields=body.sourceFields.filter(function(f){return bad.indexOf(f.name)<0;});
+          body.dataLakeObjectInfo.dataLakeFieldInputRepresentations=body.dataLakeObjectInfo.dataLakeFieldInputRepresentations.filter(function(f){return bad.indexOf(f.name)<0;});
+          return create(tries+1);}
+        throw new Error(n+' create '+c.status+' '+c.text.substring(0,250));});}
+      return create(0);});});});});
+  return p.then(function(){return Promise.all(PSTREAMS.map(function(o){return ensureStreamRan(o+'_Home');}));});
+}
+var PMAP=[['Id__c','ssot__Id__c'],['Name__c','ssot__Name__c'],['Description__c','ssot__Description__c'],['IsActive__c','ssot__IsActive__c'],['UsedFor__c','ssot__UsedFor__c'],['ProductCode__c','ssot__ProductCode__c'],['Family__c','ssot__ProductFamily__c'],['StockKeepingUnit__c','ssot__ProductSKU__c'],['Type__c','ssot__ProductType__c'],['QuantityUnitOfMeasure__c','ssot__QuantityUnitOfMeasure__c'],['HelpText__c','ssot__HelpText__c'],['IsAssetizable__c','ssot__IsAssetizable__c'],['AvailabilityDate__c','ssot__AvailabilityDate__c'],['DiscontinuedDate__c','ssot__DiscontinuedDate__c'],['CreatedDate__c','ssot__CreatedDate__c'],['DataSource__c','ssot__DataSourceId__c'],['DataSourceObject__c','ssot__DataSourceObjectId__c']];
+function stepPmap(){
+  return api('GET',API+'/ssot/data-model-object-mappings?dataspace=default&dmoDeveloperName=ssot__Product__dlm').then(function(r){
+    var maps=(r.json&&r.json.objectSourceTargetMaps)||[]; var ex=maps.filter(function(m){return m.sourceEntityDeveloperName==='Product2_Home__dll';})[0];
+    if(ex){var have={};(ex.fieldMappings||[]).forEach(function(f){have[f.targetFieldDeveloperName]=1;});
+      var miss=PMAP.filter(function(m){return !have[m[1]];}); if(!miss.length){log('Product2_Home mapping complete');return;}
+      return api('PATCH',API+'/ssot/data-model-object-mappings/'+ex.developerName+'/field-mappings?dataspace=default',{label:ex.developerName,name:ex.developerName,fieldMapping:miss.map(function(m){return {label:m[0],name:m[0],sourceFieldDeveloperName:m[0],targetFieldDeveloperName:m[1]};}),sourceEntityDeveloperName:'Product2_Home__dll',targetEntityDeveloperName:'ssot__Product__dlm'}).then(function(u){if(u.status>=300){throw new Error('map patch '+u.status+' '+u.text.substring(0,200));}log('added '+miss.length+' missing field mappings');});}
+    return api('POST',API+'/ssot/data-model-object-mappings?dataspace=default',{label:'Product2_Home_map_Product',name:'Product2_Home_map_Product',sourceEntityDeveloperName:'Product2_Home__dll',targetEntityDeveloperName:'ssot__Product__dlm',fieldMapping:PMAP.map(function(m){return {sourceFieldDeveloperName:m[0],targetFieldDeveloperName:m[1]};})}).then(function(c){
+      if(c.status<200||c.status>=300){throw new Error('mapping '+c.status+' '+c.text.substring(0,300));} log('mapped '+PMAP.length+' fields');});
+  });
+}
+function chunkCfg(f){return {sourceDmoDeveloperName:'ssot__Product__dlm',sourceDmoFieldDeveloperName:f,decorators:[],config:{id:'passage_extraction',userValues:[{id:'strip_html',value:'true'},{id:'max_tokens',value:'512'}]}};}
+// A stream can report SUCCESS before its rows are readable: wait until the Product model holds as many rows as Product2.
+function waitForProducts(){
+  return api('GET','/services/data/v68.0/query?q='+encodeURIComponent('SELECT COUNT() FROM Product2')).then(function(c){
+    var want=(c.json&&c.json.totalSize)||1;
+    function tick(n){return api('POST',API+'/ssot/query-sql',{sql:'SELECT COUNT(*) FROM ssot__Product__dlm'}).then(function(r){var have=r.json&&r.json.data&&r.json.data[0]&&r.json.data[0][0]||0;
+      if(have>=want){log('Products: '+have+' of '+want+' visible in Data Cloud'); return sleep(30000);}
+      if(n>=20){log('Products: only '+have+' of '+want+' visible after 5 minutes, continuing'); return;}
+      log('Products: '+have+' of '+want+' visible, waiting'); return sleep(15000).then(function(){return tick(n+1);});});}
+    return tick(0);});
+}
+function stepPindex(){
+  return searchIndexes().then(function(l){
+    var ex=l.filter(function(i){return i.developerName==='Product';})[0];
+    var wait=function(){function tick(n){return searchIndexes().then(function(l2){var k=l2.filter(function(i){return i.developerName==='Product';})[0];log('Product index '+(k&&k.runtimeStatus));
+      if(k&&k.runtimeStatus==='READY'){return;} if(n>=120){log('Product index still '+(k&&k.runtimeStatus)+' after 30 minutes, continuing anyway'); return;} return sleep(15000).then(function(){return tick(n+1);});});} return tick(0);};
+    if(ex){log('Product search index exists ('+ex.runtimeStatus+')'); return ex.runtimeStatus==='READY'?null:wait();}
+    return waitForProducts().then(function(){return api('POST',API+'/ssot/search-index',{label:'Product',developerName:'Product',sourceDmoDeveloperName:'ssot__Product__dlm',chunkDmoName:'Product chunk',chunkDmoDeveloperName:'Product_chunk',vectorDmoName:'Product index',vectorDmoDeveloperName:'Product_index',searchType:'VECTOR',processingType:'NEAR_REALTIME',
+      vectorEmbedding:{vectorEmbeddingRelatedFields:[{relatedDmoDeveloperName:'ssot__Product__dlm',relatedDmoFieldDeveloperName:'ssot__IsActive__c'},{relatedDmoDeveloperName:'ssot__Product__dlm',relatedDmoFieldDeveloperName:'ssot__UsedFor__c'}]},
+      chunkingConfiguration:{fieldLevelConfigurations:[chunkCfg('ssot__Name__c'),chunkCfg('ssot__Description__c')]},
+      vectorEmbeddingConfiguration:{embeddingModel:{id:'e5_large_v2',userValues:[{id:'dimension',value:'1024'},{id:'max_token_limit',value:'512'}]},index:{id:'HNSW',userValues:[{id:'hnswEfConstruction',value:'2000'},{id:'M',value:'64'}]},similarityMetric:'COSINE'}}).then(function(c){
+      if(c.status<200||c.status>=300){throw new Error('Product index '+c.status+' '+c.text.substring(0,300));} log('Product search index created'); return wait();});});
+  });
+}
+function stepPtags(){return tagObjects(['ssot__Product__dlm','Product_index__dlm','Product_chunk__dlm'],['Product2_Home__dll','ProductCatalog_Home__dll','ProductCategory_Home__dll','ProductCategoryProduct_Home__dll'],['Product_chunk__dll','Product_index__dll']);}
+function stepPcm(){
+  // The full index fails ("No products are assigned to any catalog") unless a product sits in a catalog category.
+  return api('GET','/services/data/v68.0/query?q='+encodeURIComponent('SELECT COUNT() FROM ProductCategoryProduct')).then(function(c){
+    if(!c.json||!c.json.totalSize){return 'NOTE: no product is assigned to a catalog yet, so the catalog index was not requested. Add the service catalog item (a product in a catalog category), then run again.';}
+    return api('POST',API+'/connect/pcm/index/deploy',{snapshot:{activationType:'IMMEDIATE'},buildType:'FULL'}).then(function(r){
+      if(r.status<200||r.status>=300||(r.json&&r.json.errors&&r.json.errors.length)){throw new Error('catalog index '+r.status+' '+r.text.substring(0,300));} log('catalog full index requested (it keeps building in the background)');});
+  });
+}
+// ---- Org-wide defaults: Default External Access. Skips objects that do not exist yet or already match. ----
+var OWD=[['Read',['Incident','Product2','ProductCatalog','Knowledge__kav','ProductAttributeDefinition','ProductComponentGrpOverride','BroadcastTopic','BroadcastCommunication','BroadcastCommunicationAudience']],
+         ['ReadWrite',['ProductComponentGroup','ProductConfigurationFlow','ProductConfigFlowParameter','ProductConfigurationSection','ProductRelComponentOverride']]];
+// ---- tiny uncompressed zip + Metadata API deploy (updateMetadata silently ignores object sharing changes) ----
+var CRC_T=null;
+function crc32(u8){ if(!CRC_T){CRC_T=[];for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++){c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);}CRC_T[n]=c>>>0;}} var crc=0xFFFFFFFF; for(var i=0;i<u8.length;i++){crc=CRC_T[(crc^u8[i])&0xFF]^(crc>>>8);} return (crc^0xFFFFFFFF)>>>0; }
+function zipStored(files){ // files: [{name,text}] -> Uint8Array
+  var enc=new TextEncoder(),parts=[],central=[],offset=0;
+  function u16(v){return [v&255,(v>>>8)&255];} function u32(v){return [v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];}
+  files.forEach(function(f){var nm=enc.encode(f.name),d=enc.encode(f.text),crc=crc32(d);
+    var lh=[].concat(u32(0x04034b50),u16(20),u16(0),u16(0),u16(0),u16(0x21),u32(crc),u32(d.length),u32(d.length),u16(nm.length),u16(0));
+    parts.push(new Uint8Array(lh),nm,d);
+    central.push({nm:nm,crc:crc,len:d.length,off:offset}); offset+=lh.length+nm.length+d.length;});
+  var cdStart=offset,cdParts=[];
+  central.forEach(function(e){var ch=[].concat(u32(0x02014b50),u16(20),u16(20),u16(0),u16(0),u16(0),u16(0x21),u32(e.crc),u32(e.len),u32(e.len),u16(e.nm.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(e.off));
+    cdParts.push(new Uint8Array(ch),e.nm); offset+=ch.length+e.nm.length;});
+  var eocd=new Uint8Array([].concat(u32(0x06054b50),u16(0),u16(0),u16(central.length),u16(central.length),u32(offset-cdStart),u32(cdStart),u16(0)));
+  var all=parts.concat(cdParts,[eocd]),total=0; all.forEach(function(x){total+=x.length;}); var out=new Uint8Array(total),pos=0; all.forEach(function(x){out.set(x,pos);pos+=x.length;}); return out; }
+function toBase64(u8){var s='';for(var i=0;i<u8.length;i+=8192){s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));} return btoa(s);}
+function objectXml(t){ // t = [apiName, changes{ext,int}, label, pluralLabel]
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">\n'
+   +(/__kav$/.test(t[0])?'    <label>'+t[2]+'</label>\n    <pluralLabel>'+t[3]+'</pluralLabel>\n    <deploymentStatus>Deployed</deploymentStatus>\n':'')
+   +(t[1].ext?'    <externalSharingModel>'+t[1].ext+'</externalSharingModel>\n':'')+(t[1].int?'    <sharingModel>'+t[1].int+'</sharingModel>\n':'')+'</CustomObject>\n'; }
+function deployObjects(todo){
+  var files=[{name:'package.xml',text:'<?xml version="1.0" encoding="UTF-8"?>\n<Package xmlns="http://soap.sforce.com/2006/04/metadata">\n    <types>\n'+todo.map(function(t){return '        <members>'+t[0]+'</members>\n';}).join('')+'        <name>CustomObject</name>\n    </types>\n    <version>'+MD+'</version>\n</Package>\n'}]
+    .concat(todo.map(function(t){return {name:'objects/'+t[0]+'.object',text:objectXml(t)};}));
+  return soap('<m:deploy><m:ZipFile>'+toBase64(zipStored(files))+'</m:ZipFile><m:DeployOptions><m:singlePackage>true</m:singlePackage><m:rollbackOnError>true</m:rollbackOnError></m:DeployOptions></m:deploy>').then(function(x){
+    var id=(x.match(/<id>([^<]+)<\/id>/)||[])[1]; if(!id){throw new Error('deploy not accepted: '+x.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').substring(0,300));}
+    function tick(n){return sleep(5000).then(function(){return soap('<m:checkDeployStatus><m:asyncProcessId>'+id+'</m:asyncProcessId><m:includeDetails>true</m:includeDetails></m:checkDeployStatus>');}).then(function(y){
+      if(/<done>true<\/done>/.test(y)){ if(/<success>true<\/success>/.test(y)&&/<status>Succeeded<\/status>/.test(y)){return;}
+        var errs=(y.match(/<problem>[^<]*<\/problem>/g)||[]).map(function(z){return z.replace(/<[^>]+>/g,'');}).join('; '); throw new Error('sharing deploy failed: '+(errs||y.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').substring(0,300)));}
+      if(n>60){throw new Error('sharing deploy did not finish in 5 minutes');} return tick(n+1);});}
+    return tick(0);});
+}
+// ---- Org-wide defaults: Default External Access. RAISE-ONLY, skips objects that do not exist, verifies afterwards. ----
+var OWD=[['Read',['Incident','Product2','ProductCatalog','Knowledge__kav','ProductAttributeDefinition','ProductComponentGrpOverride','BroadcastTopic','BroadcastCommunication','BroadcastCommunicationAudience']],
+         ['ReadWrite',['ProductComponentGroup','ProductConfigurationFlow','ProductConfigFlowParameter','ProductConfigurationSection','ProductRelComponentOverride']]];
+function stepOwd(){
+  var RANK={Private:0,Read:1,ReadWrite:2,ControlledByParent:3,FullAccess:3},todo=[],missing=[],p=Promise.resolve();
+  OWD.forEach(function(g){g[1].forEach(function(o){p=p.then(function(){return q("SELECT QualifiedApiName,Label,PluralLabel,InternalSharingModel,ExternalSharingModel FROM EntityDefinition WHERE QualifiedApiName='"+o+"'").then(function(r){
+    if(!r.length){missing.push(o);return;}
+    var e=r[0].ExternalSharingModel,i=r[0].InternalSharingModel,t=g[0],ch={};
+    if(RANK[e]<RANK[t]){ch.ext=t;}  if(RANK[i]<RANK[t]){ch.int=t;}
+    if(!ch.ext&&!ch.int){log(o+' left alone (internal '+i+', external '+e+')');return;}
+    todo.push([o,ch,r[0].Label,r[0].PluralLabel,i,e]);});});});});
+  p=p.then(function(){ if(!todo.length){return;}
+    todo.forEach(function(t){log(t[0]+': '+(t[1].int?'internal '+t[4]+' -> '+t[1].int+'; ':'')+(t[1].ext?'external '+t[5]+' -> '+t[1].ext:''));});
+    return deployObjects(todo).then(function(){ // verify: the Metadata API can report success and change nothing
+      var bad=[],v=Promise.resolve();
+      todo.forEach(function(t){v=v.then(function(){return q("SELECT ExternalSharingModel,InternalSharingModel FROM EntityDefinition WHERE QualifiedApiName='"+t[0]+"'").then(function(r){
+        var okE=!t[1].ext||r[0].ExternalSharingModel===t[1].ext, okI=!t[1].int||r[0].InternalSharingModel===t[1].int; if(!okE||!okI){bad.push(t[0]);}});});});
+      return v.then(function(){ if(bad.length){throw new Error('sharing deploy said success but these did not change: '+bad.join(', '));} log('verified '+todo.length+' objects'); });});});
+  return p.then(function(){ if(missing.length){return 'NOTE: not in this org yet, skipped: '+missing.join(', ')+' (enable their feature, e.g. Broadcast Communications, and run again)';} });
+}
+var FNS={prereq:stepPrereq,settings:stepSettings,dataspace:stepDataspace,library:stepLibrary,tags:stepTags,policy:stepPolicy,kstreams:stepKstreams,rebuild:stepRebuild,pstreams:stepPstreams,pmap:stepPmap,pindex:stepPindex,ptags:stepPtags,pcm:stepPcm,owd:stepOwd};
+function runAll(){
+  el('go').disabled=true; el('refresh').disabled=true; el('part1').hidden=true; el('part2').hidden=true; el('log').textContent=''; el('next').hidden=true; BG={}; initList(); startProgress(); var p=Promise.resolve(); var failed=false;
+  STEPS.forEach(function(s){ if(s[0]==='pcm'){return;} p=p.then(function(){ if(failed){return;} mark(s[0],'run',s[1]+' ...');
+    return FNS[s[0]]().then(function(note){
+      if(typeof note==='string'){mark(s[0],'run','⚠ '+s[1]+' — '+note); log(note);} else {mark(s[0],'ok',s[1]);}
+      if(s[0]==='prereq'&&typeof note!=='string'){startEarly();}
+      if(s[0]==='rebuild'&&typeof note!=='string'){el('part1').hidden=false; log('PART 1 SETUP IS READY: Knowledge is built, tagged and indexed.');}
+    }).catch(function(e){failed=true; mark(s[0],'bad',s[1]+' — '+(e.message||e)); log('ERROR '+s[0]+': '+(e.message||e));});});});
+  p.then(function(){el('go').disabled=false;
+    if(failed){stopProgress(false,'<b>Stopped.</b> Fix the item marked above, then click Run setup again.');log('Stopped. Fix the item above and click Run setup again.');return;}
+    stopProgress(true,'<b>Part 1 and product setup finished.</b> Install your catalog items, then click Refresh product catalog.'); el('next').hidden=false;
+    mark('pcm','wait','Paused: '+STEPS.filter(function(s){return s[0]==='pcm';})[0][1]); el('refresh').disabled=false; el('part2').hidden=false;
+    log('Part 2 data is ready. Install the catalog items you need, then click Refresh product catalog.');});
+}
+initList();
+</script>
+</apex:page>
