@@ -81,4 +81,40 @@ public with sharing class OneClickSetupController {
             return '0 EXCEPTION ' + e.getTypeName() + ': ' + e.getMessage();
         }
     }
+
+    // ---- Last run per button (stored per org in the OneClickRun__c list custom setting) ----
+    @TestVisible static final Set<String> RUN_KEYS = new Set<String>{ 'setup', 'catalog', 'go' };
+
+    // One entry per button that has run in this org: key, at (epoch millis), result, detail. Empty list = never run.
+    @RemoteAction
+    public static List<Map<String, Object>> lastRuns() {
+        List<Map<String, Object>> out = new List<Map<String, Object>>();
+        for (OneClickRun__c r : OneClickRun__c.getAll().values()) {
+            if (r.LastRun__c == null) { continue; }
+            out.add(new Map<String, Object>{
+                'key' => r.Name, 'at' => r.LastRun__c.getTime(), 'result' => r.Result__c, 'detail' => r.Detail__c });
+        }
+        return out;
+    }
+
+    // Called by the page when a run finishes or stops. Returns 'ok' or an error text (never throws, so a failed write cannot break a run).
+    @RemoteAction
+    public static String recordRun(String key, String result, String detail) {
+        if (key == null || !RUN_KEYS.contains(key)) { return 'ERROR: unknown key'; }
+        try {
+            OneClickRun__c r = OneClickRun__c.getValues(key);
+            if (r == null) { r = new OneClickRun__c(Name = key); }
+            r.LastRun__c = System.now();
+            r.Result__c = clip(result, 40);
+            r.Detail__c = clip(detail, 255);
+            upsert r;
+            return 'ok';
+        } catch (Exception e) {
+            return 'ERROR: ' + e.getTypeName() + ': ' + e.getMessage();
+        }
+    }
+
+    @TestVisible static String clip(String s, Integer n) {
+        return s == null ? null : (s.length() > n ? s.substring(0, n) : s);
+    }
 }
