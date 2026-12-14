@@ -277,8 +277,23 @@ function stepSettings(){
 }
 function pollLibrary(id){
   function tick(n){return api('GET',API+'/einstein/data-libraries/'+id).then(function(r){var s=r.json&&r.json.status; log('library status: '+s);
-    if(s==='READY'){return;} if(s==='FAILED'||n>60){throw new Error('library '+s+' after '+n+' checks');} return sleep(20000).then(function(){return tick(n+1);});});}
+    if(s==='READY'){return;}
+    // FAILED usually means the index was built before any articles were loaded (empty source). Not fatal: the rebuild step below fixes it, then confirmLibrary() re-checks.
+    if(s==='FAILED'){log('library FAILED (usually the index was built before the articles were loaded). Continuing: the Knowledge index is rebuilt in a later step, then the library is checked again.'); return;}
+    if(n>60){throw new Error('library '+s+' after '+n+' checks');} return sleep(20000).then(function(){return tick(n+1);});});}
   return tick(0);
+}
+// After the KA_Knowledge rebuild: wait for the library to leave FAILED/INDEXING and reach READY.
+function confirmLibrary(){
+  return api('GET',API+'/einstein/data-libraries').then(function(r){
+    var ex=((r.json&&r.json.libraries)||[]).filter(function(l){return l.sourceType==='KNOWLEDGE';})[0];
+    if(!ex){return;}
+    function tick(n){return api('GET',API+'/einstein/data-libraries/'+ex.libraryId).then(function(q){var s=q.json&&q.json.status; log('library status after rebuild: '+s);
+      if(s==='READY'){return;}
+      if(n>=15){return 'NOTE: the Knowledge library is still '+s+' after the index rebuild. Open Agentforce Data Libraries, select Knowledge and click Refresh, or delete it and click Run setup again.';}
+      return sleep(20000).then(function(){return tick(n+1);});});}
+    return tick(0);
+  });
 }
 function stepLibrary(){
   return api('GET',API+'/einstein/data-libraries').then(function(r){
@@ -467,7 +482,7 @@ function waitForRows(sql,what,tries){
     log(what+': waiting for the data to become visible'); return sleep(15000).then(function(){return tick(n+1);});});}
   return tick(0);
 }
-function stepRebuild(){return resolveKIdx().then(function(){return waitForRows('SELECT COUNT(*) FROM ssot__KnowledgeArticleVersion__dlm','Knowledge articles');}).then(function(){return rebuildIndexNamed(KIDX,'Run the Knowledge_kav_Home stream, then click Rebuild on '+KIDX+'.');});}
+function stepRebuild(){return resolveKIdx().then(function(){return waitForRows('SELECT COUNT(*) FROM ssot__KnowledgeArticleVersion__dlm','Knowledge articles');}).then(function(){return rebuildIndexNamed(KIDX,'Run the Knowledge_kav_Home stream, then click Rebuild on '+KIDX+'.');}).then(function(note){return confirmLibrary().then(function(n2){return (typeof note==='string'&&note)?note:n2;});});}
 // Part 2 button: reload product data, rebuild the Product index, request the catalog index.
 function refreshStream(n){
   return api('GET',API+'/ssot/data-streams/'+n).then(function(r){var before=r.json&&r.json.lastRefreshDate;
